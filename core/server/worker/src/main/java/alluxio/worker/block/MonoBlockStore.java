@@ -353,11 +353,11 @@ public class MonoBlockStore implements BlockStore {
             }
           })
           .thenRun(() -> commitBlock(sessionId, blockId, false))
-          .thenRun(() -> NioDirectBufferPool.release(buf))
-          .exceptionally(t -> {
+          .whenComplete((res, t) -> {
             NioDirectBufferPool.release(buf);
-            handleException(t.getCause(), block, errors, sessionId);
-            return null;
+            if (t != null) {
+              handleException(t.getCause(), block, errors, sessionId);
+            }
           });
       futures.add(future);
     }

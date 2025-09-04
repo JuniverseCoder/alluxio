@@ -6978,6 +6978,13 @@ public final class PropertyKey implements Comparable<PropertyKey> {
           .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
           .setScope(Scope.CLIENT)
           .build();
+  public static final PropertyKey USER_WORKER_LIST_REFRESH_TIMEOUT =
+      durationBuilder(Name.USER_WORKER_LIST_REFRESH_TIMEOUT)
+          .setDefaultValue("10s")
+          .setDescription("The timeout for refreshing the live worker list on the client")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
+          .setScope(Scope.CLIENT)
+          .build();
   public static final PropertyKey USER_RPC_RETRY_MAX_SLEEP_MS =
       durationBuilder(Name.USER_RPC_RETRY_MAX_SLEEP_MS)
           .setAlias("alluxio.user.rpc.retry.max.sleep.ms")
@@ -9282,7 +9289,9 @@ public final class PropertyKey implements Comparable<PropertyKey> {
         "alluxio.user.short.circuit.preferred";
     public static final String USER_WORKER_LIST_REFRESH_INTERVAL =
         "alluxio.user.worker.list.refresh.interval";
-
+    public static final String USER_WORKER_LIST_REFRESH_TIMEOUT =
+        "alluxio.user.worker.list.refresh.timeout";
+  
     //
     // FUSE integration related properties
     //

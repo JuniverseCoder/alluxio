@@ -58,12 +58,21 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+
 import javax.annotation.Nullable;
 import javax.annotation.concurrent.GuardedBy;
 import javax.annotation.concurrent.ThreadSafe;
@@ -167,9 +176,20 @@ public class FileSystemContext implements Closeable {
   @GuardedBy("mWorkerInfoList")
   private final RefreshPolicy mWorkerRefreshPolicy;
 
+  private final java.time.Duration mWorkerListRefreshTimeout;
+
   private final List<InetSocketAddress> mMasterAddresses;
 
   private final Map<Class, BlockLocationPolicy> mBlockLocationPolicyMap;
+
+  private final ExecutorService mWorkerListFetcher = Executors.newSingleThreadExecutor(
+    r -> {
+      Thread t = new Thread(r);
+      t.setName("WorkerListFetcher");
+      t.setDaemon(true);
+      return t;
+    }
+);
 
   /**
    * Creates a {@link FileSystemContext} with an empty subject
@@ -290,6 +310,7 @@ public class FileSystemContext implements Closeable {
     mMasterAddresses = masterAddresses;
     mWorkerRefreshPolicy =
         new TimeoutRefresh(conf.getMs(PropertyKey.USER_WORKER_LIST_REFRESH_INTERVAL));
+    mWorkerListRefreshTimeout = conf.getDuration(PropertyKey.USER_WORKER_LIST_REFRESH_TIMEOUT);
     LOG.debug("Created context with id: {}, with local block worker: {}",
         mId, mBlockWorker != null);
     mBlockLocationPolicyMap = new ConcurrentHashMap();
@@ -683,7 +704,13 @@ public class FileSystemContext implements Closeable {
     synchronized (mWorkerInfoList) {
       if (mWorkerInfoList.get() == null || mWorkerInfoList.get().isEmpty()
           || mWorkerRefreshPolicy.attempt()) {
-        mWorkerInfoList.set(getAllWorkers());
+        try {
+          mWorkerInfoList.set(getAllWorkers());
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          LOG.warn("Interrupted while updating worker list.", e);
+          // return the old list
+        }
       }
       return mWorkerInfoList.get();
     }
@@ -696,14 +723,37 @@ public class FileSystemContext implements Closeable {
    *
    * @return the info of all block workers
    */
-  private List<BlockWorkerInfo> getAllWorkers() throws IOException {
+private List<BlockWorkerInfo> getAllWorkers() throws IOException, InterruptedException {
+  Future<List<BlockWorkerInfo>> future = mWorkerListFetcher.submit(() -> {
     try (CloseableResource<BlockMasterClient> masterClientResource =
-             acquireBlockMasterClientResource()) {
+        acquireBlockMasterClientResource()) {
       return masterClientResource.get().getWorkerInfoList().stream()
           .map(w -> new BlockWorkerInfo(w.getAddress(), w.getCapacityBytes(), w.getUsedBytes()))
-          .collect(toList());
+          .collect(Collectors.toList());
     }
+  });
+
+  try {
+    return future.get(mWorkerListRefreshTimeout.toMillis(), TimeUnit.MILLISECONDS);
+  } catch (TimeoutException e) {
+    future.cancel(true);
+    LOG.warn("Failed to update worker list within {}ms", mWorkerListRefreshTimeout);
+    return mWorkerInfoList.get() != null ? mWorkerInfoList.get() : Collections.emptyList();
+  } catch (InterruptedException e) {
+    Thread.currentThread().interrupt(); // 恢复中断标志
+    LOG.warn("Worker list update was interrupted");
+    return mWorkerInfoList.get() != null ? mWorkerInfoList.get() : Collections.emptyList();
+  } catch (ExecutionException e) {
+    future.cancel(true);
+    Throwable cause = e.getCause();
+    if (cause instanceof IOException) {
+      throw (IOException) cause;
+    } else if (cause instanceof RuntimeException) {
+      throw (RuntimeException) cause;
+    }
+    throw new RuntimeException(e);
   }
+}
 
   private void initializeLocalWorker() throws IOException {
     List<WorkerNetAddress> addresses = getWorkerAddresses();
