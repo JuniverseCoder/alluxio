@@ -413,6 +413,8 @@ public class OSSUnderFileSystem extends ObjectUnderFileSystem {
   @Override
   public void close() throws IOException {
     super.close();
-    mClientProvider.close();
+    if (mClientProvider != null) {
+      mClientProvider.close();
+    }
   }
 }

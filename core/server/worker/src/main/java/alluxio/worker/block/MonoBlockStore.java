@@ -327,39 +327,78 @@ public class MonoBlockStore implements BlockStore {
         handleException(e, block, errors, sessionId);
         continue;
       }
-      ByteBuffer buf;
+      ByteBuffer buf = null;
       try {
         buf = NioDirectBufferPool.acquire((int) blockSize,
             new ExponentialBackoffRetry(1000, 5000, 5));
+        LOG.debug("BLOCK[{}] ACQUIRED buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+            blockId, System.identityHashCode(buf), buf.position(), buf.limit(), buf.capacity());
+        final ByteBuffer finalBuf = buf;
+        CompletableFuture<Void> future = RetryUtils.retryCallable("read from ufs",
+                () -> {
+                  LOG.debug("BLOCK[{}] PRE-READ buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+                      blockId, System.identityHashCode(finalBuf), finalBuf.position(),
+                      finalBuf.limit(), finalBuf.capacity());
+                  return manager.read(finalBuf, block.getOffsetInFile(), blockSize, blockId,
+                      block.getUfsPath(), options);
+                },
+                new ExponentialBackoffRetry(1000, 5000, 5))
+            // use orTimeout in java 11
+            .applyToEither(timeoutAfter(LOAD_TIMEOUT, TimeUnit.MILLISECONDS), d -> d)
+            .thenRunAsync(() -> {
+              LOG.debug("BLOCK[{}] POST-READ/PRE-FLIP buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+                  blockId, System.identityHashCode(finalBuf), finalBuf.position(),
+                  finalBuf.limit(), finalBuf.capacity());
+              finalBuf.flip();
+              LOG.debug("BLOCK[{}] POST-FLIP/PRE-APPEND buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+                  blockId, System.identityHashCode(finalBuf), finalBuf.position(),
+                  finalBuf.limit(), finalBuf.capacity());
+              blockWriter.append(finalBuf);
+              LOG.debug("BLOCK[{}] POST-APPEND buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+                  blockId, System.identityHashCode(finalBuf), finalBuf.position(),
+                  finalBuf.limit(), finalBuf.capacity());
+            }, GrpcExecutors.BLOCK_WRITER_EXECUTOR)
+            .thenRun(() -> {
+              try {
+                blockWriter.close();
+              } catch (IOException e) {
+                throw AlluxioRuntimeException.from(e);
+              }
+            })
+            .thenRun(() -> commitBlock(sessionId, blockId, false))
+            .whenComplete((res, t) -> {
+              try {
+                blockWriter.close();
+              } catch (IOException e) {
+                LOG.warn("failed to close block writer for block {}", blockId, e);
+              }
+              LOG.debug("BLOCK[{}] PRE-RELEASE buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+                  blockId, System.identityHashCode(finalBuf), finalBuf.position(),
+                  finalBuf.limit(), finalBuf.capacity());
+              NioDirectBufferPool.release(finalBuf);
+              LOG.debug("BLOCK[{}] RELEASED buffer [hash:{}].",
+                  blockId, System.identityHashCode(finalBuf));
+              if (t != null) {
+                handleException(t.getCause(), block, errors, sessionId);
+              }
+            });
+        futures.add(future);
       } catch (Exception e) {
+        if (blockWriter != null) {
+          try {
+            blockWriter.close();
+          } catch (IOException ee) {
+            LOG.warn("failed to close block writer for block {}", blockId, ee);
+          }
+        }
+        if (buf != null) {
+          LOG.warn("BLOCK[{}] EXCEPTION-PATH RELEASING buffer [hash:{}, pos:{}, lim:{}, cap:{}].",
+              blockId, System.identityHashCode(buf), buf.position(), buf.limit(), buf.capacity(), e);
+          NioDirectBufferPool.release(buf);
+        }
         handleException(e, block, errors, sessionId);
-        continue;
+        // continue is implicit
       }
-      CompletableFuture<Void> future = RetryUtils.retryCallable("read from ufs",
-              () -> manager.read(buf, block.getOffsetInFile(), blockSize, blockId,
-                  block.getUfsPath(), options),
-              new ExponentialBackoffRetry(1000, 5000, 5))
-          // use orTimeout in java 11
-          .applyToEither(timeoutAfter(LOAD_TIMEOUT, TimeUnit.MILLISECONDS), d -> d)
-          .thenRunAsync(() -> {
-            buf.flip();
-            blockWriter.append(buf);
-          }, GrpcExecutors.BLOCK_WRITER_EXECUTOR)
-          .thenRun(() -> {
-            try {
-              blockWriter.close();
-            } catch (IOException e) {
-              throw AlluxioRuntimeException.from(e);
-            }
-          })
-          .thenRun(() -> commitBlock(sessionId, blockId, false))
-          .whenComplete((res, t) -> {
-            NioDirectBufferPool.release(buf);
-            if (t != null) {
-              handleException(t.getCause(), block, errors, sessionId);
-            }
-          });
-      futures.add(future);
     }
     return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
         .thenApply(x -> errors);

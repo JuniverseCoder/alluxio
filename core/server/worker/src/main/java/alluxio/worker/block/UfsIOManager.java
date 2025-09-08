@@ -33,6 +33,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
@@ -213,8 +214,14 @@ public class UfsIOManager implements Closeable {
         while (bytesRead < mLength) {
           int read;
           read = Channels.newChannel(inStream).read(mBuffuer);
-          if (read == -1) {
+          if (read < 0) { // EOF
             break;
+          }
+          if (read == 0) {
+            // This is unexpected for a blocking channel, likely an issue with the underlying UFS.
+            throw new IOException(String.format(
+                "Underlying input stream returned 0 bytes for ufs path %s. This can lead to a "
+                + "busy-spin loop.", mUfsPath));
           }
           bytesRead += read;
         }
