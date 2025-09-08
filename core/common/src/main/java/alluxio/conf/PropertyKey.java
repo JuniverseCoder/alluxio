@@ -4310,6 +4310,16 @@ public final class PropertyKey implements Comparable<PropertyKey> {
           .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
           .setScope(Scope.WORKER)
           .build();
+  public static final PropertyKey WORKER_NIO_DIRECT_BUFFER_POOL_MEMORY_LIMIT =
+      dataSizeBuilder(Name.WORKER_NIO_DIRECT_BUFFER_POOL_MEMORY_LIMIT)
+          .setDefaultValue("10GB")
+          .setDescription(
+              "The maximum amount of direct memory to be used by the NIO direct buffer pool on a "
+                  + "worker. If the value is 0B, it means there is no limit and Alluxio will "
+                  + "use the default JVM settings.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
+          .setScope(Scope.WORKER)
+          .build();
   public static final PropertyKey WORKER_DATA_FOLDER_PERMISSIONS =
       stringBuilder(Name.WORKER_DATA_FOLDER_PERMISSIONS)
           .setDefaultValue("rwxrwxrwx")
@@ -8860,6 +8870,7 @@ public final class PropertyKey implements Comparable<PropertyKey> {
     public static final String WORKER_PAGE_STORE_TYPE =
         "alluxio.worker.page.store.type";
     public static final String WORKER_RAMDISK_SIZE = "alluxio.worker.ramdisk.size";
+    public static final String WORKER_NIO_DIRECT_BUFFER_POOL_MEMORY_LIMIT = "alluxio.worker.nio_direct_buffer_pool.memory.limit";
     public static final String WORKER_REGISTER_LEASE_ENABLED =
         "alluxio.worker.register.lease.enabled";
     public static final String WORKER_REGISTER_LEASE_RETRY_SLEEP_MIN =
