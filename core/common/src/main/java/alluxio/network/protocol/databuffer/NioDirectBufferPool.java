@@ -20,7 +20,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
@@ -43,7 +42,7 @@ public class NioDirectBufferPool {
   // The key is the System.identityHashCode of the ByteBuffer.
   // The value is a list of info-maps for checked-out buffers with that hash code,
   // this is to handle the rare case of hash code collisions. The list should be thread-safe.
-  private static final Map<Integer, List<Map<String, Object>>> CHECKED_OUT_BUFFERS =
+  private static final Map<Integer, List<ByteBuffer>> CHECKED_OUT_BUFFERS =
       new ConcurrentHashMap<>();
 
 
@@ -67,12 +66,8 @@ public class NioDirectBufferPool {
           int identityHashCode = System.identityHashCode(buffer);
           LOG.debug("POOL-ACQUIRE buffer [hash:{}] from pool. Requested length: {}. Buffer capacity: {}.",
               identityHashCode, length, buffer.capacity());
-          Map<String, Object> checkoutInfo = new HashMap<>();
-          checkoutInfo.put("buffer", buffer);
-          checkoutInfo.put("threadName", Thread.currentThread().getName());
-          checkoutInfo.put("requestedLength", length);
           CHECKED_OUT_BUFFERS.computeIfAbsent(identityHashCode, k -> new LinkedList<>())
-              .add(checkoutInfo);
+              .add(buffer);
           buffer.clear();
           buffer.limit(length);
           return buffer;
@@ -87,44 +82,16 @@ public class NioDirectBufferPool {
       pooledMemory += logEntry.getValue().size() * (long) logEntry.getKey();
     }
     long checkedOutMemory = TOTAL_ALLOCATED_BYTES.get() - pooledMemory;
-    long checkedOutCount = CHECKED_OUT_BUFFERS.size();
-
-    // Calculate per-thread-pool stats for checked-out buffers
-    Map<String, long[]> threadPoolStats = new HashMap<>(); // [0]=count, [1]=actual_size, [2]=requested_size
-    if (checkedOutCount > 0) {
-      for (List<Map<String, Object>> infoList : CHECKED_OUT_BUFFERS.values()) {
-        for (Map<String, Object> info : infoList) {
-          String originalThreadName = (String) info.get("threadName");
-          // Group by thread pool name by removing the numeric suffix
-          String sanitizedThreadPoolName = originalThreadName.replaceAll("-\\d+$", "");
-
-          ByteBuffer buffer = (ByteBuffer) info.get("buffer");
-          long bufferCapacity = buffer.capacity();
-          long requestedLength = (int) info.get("requestedLength");
-
-          long[] stats = threadPoolStats.computeIfAbsent(sanitizedThreadPoolName, k -> new long[3]);
-          stats[0]++; // count
-          stats[1] += bufferCapacity; // actual size
-          stats[2] += requestedLength; // requested size
-        }
-      }
-    }
-    StringBuilder statsString = new StringBuilder();
-    statsString.append(" Checkout Details by Thread Pool: [");
-    for (Map.Entry<String, long[]> statEntry : threadPoolStats.entrySet()) {
-      statsString.append(String.format("%s: %d buffers (actual: %d B, requested: %d B); ",
-          statEntry.getKey(),
-          statEntry.getValue()[0], statEntry.getValue()[1], statEntry.getValue()[2]));
-    }
-    statsString.append("]");
+    long checkedOutCount =
+        CHECKED_OUT_BUFFERS.values().stream().mapToLong(List::size).sum();
 
     LOG.info(
         "No suitable buffer in pool. Allocating new buffer of size {}. Requester: {}. "
             + "Pool State: Total Allocated={}B, In Pool={}B ({} buffers), "
-            + "Checked Out={}B ({} buffers).{}",
+            + "Checked Out={}B ({} buffers).",
         length, Thread.currentThread().getName(),
         TOTAL_ALLOCATED_BYTES.get(), pooledMemory, pooledCount,
-        checkedOutMemory, checkedOutCount, statsString.toString());
+        checkedOutMemory, checkedOutCount);
 
     // 3. Check if new allocation would violate the hard limit.
     if (MEMORY_LIMIT_BYTES > 0) {
@@ -165,12 +132,8 @@ public class NioDirectBufferPool {
     int identityHashCode = System.identityHashCode(newBuf);
     LOG.debug("POOL-ALLOCATE new buffer [hash:{}] with length {}.", identityHashCode, length);
     TOTAL_ALLOCATED_BYTES.addAndGet(length);
-    Map<String, Object> checkoutInfo = new HashMap<>();
-    checkoutInfo.put("buffer", newBuf);
-    checkoutInfo.put("threadName", Thread.currentThread().getName());
-    checkoutInfo.put("requestedLength", length);
     CHECKED_OUT_BUFFERS.computeIfAbsent(identityHashCode, k -> new LinkedList<>())
-        .add(checkoutInfo);
+        .add(newBuf);
     return newBuf;
   }
 
@@ -199,14 +162,14 @@ public class NioDirectBufferPool {
   public static synchronized void release(ByteBuffer buffer) {
     int identityHashCode = System.identityHashCode(buffer);
     LOG.debug("POOL-RELEASE attempt for buffer [hash:{}].", identityHashCode);
-    List<Map<String, Object>> infoList = CHECKED_OUT_BUFFERS.get(identityHashCode);
+    List<ByteBuffer> infoList = CHECKED_OUT_BUFFERS.get(identityHashCode);
 
     if (infoList != null) {
-      Iterator<Map<String, Object>> iterator = infoList.iterator();
+      Iterator<ByteBuffer> iterator = infoList.iterator();
       while (iterator.hasNext()) {
-        Map<String, Object> info = iterator.next();
+        ByteBuffer info = iterator.next();
         // Use identity comparison (==) to find the exact buffer instance
-        if (info.get("buffer") == buffer) {
+        if (info == buffer) {
           iterator.remove();
           LOG.debug("POOL-RELEASE success for buffer [hash:{}].", identityHashCode);
           if (infoList.isEmpty()) {
