@@ -166,7 +166,7 @@ public class BlockReadHandler implements StreamObserver<alluxio.grpc.ReadRequest
       validateReadRequest(request);
       mContext.setPosToQueue(mContext.getRequest().getStart());
       mContext.setPosReceived(mContext.getRequest().getStart());
-      mDataReaderExecutor.submit(createDataReader(mContext, mResponseObserver));
+      submitDataReader(mContext, mResponseObserver);
       mContext.setDataReaderActive(true);
     } catch (RejectedExecutionException e) {
       handleStreamEndingException(Status.RESOURCE_EXHAUSTED.withCause(e)
@@ -314,6 +314,28 @@ public class BlockReadHandler implements StreamObserver<alluxio.grpc.ReadRequest
     return new DataReader(context, response);
   }
 
+  private void submitDataReader(BlockReadRequestContext context,
+      StreamObserver<ReadResponse> response) {
+    // Determine if the block is cached to select the appropriate executor.
+    long blockId = context.getRequest().getId();
+    // Use getVolatileBlockMeta for a lightweight, non-locking check on the block's existence.
+    // This is a peek operation and will not lock the block.
+    boolean isCached = mWorker.getBlockStore().getVolatileBlockMeta(blockId).isPresent();
+
+    java.util.concurrent.ExecutorService executor;
+    if (isCached) {
+      // For cache hits, use the general-purpose data reader executor.
+      // This avoids blocking fast local reads behind slow UFS reads.
+      executor = mDataReaderExecutor;
+    } else {
+      // For cache misses, use the specialized UFS I/O executor to isolate slow I/O.
+      executor = GrpcExecutors.getUfsExecutor(
+          context.getRequest().getOpenUfsBlockOptions() == null ? null
+              : context.getRequest().getOpenUfsBlockOptions().getUfsPath());
+    }
+    executor.submit(createDataReader(context, response));
+  }
+
   /**
    * Ready to restart data reader.
    */
@@ -321,7 +343,7 @@ public class BlockReadHandler implements StreamObserver<alluxio.grpc.ReadRequest
     try (LockResource lr = new LockResource(mLock)) {
       if (shouldRestartDataReader()) {
         try {
-          mDataReaderExecutor.submit(createDataReader(mContext, mResponseObserver));
+          submitDataReader(mContext, mResponseObserver);
           mContext.setDataReaderActive(true);
         } catch (RejectedExecutionException e) {
           handleStreamEndingException(Status.RESOURCE_EXHAUSTED.withCause(e)

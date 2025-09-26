@@ -654,8 +654,9 @@ public class HdfsUnderFileSystem extends ConsistentUnderFileSystem
         || mUfsConf.getBoolean(PropertyKey.UNDERFS_HDFS_REMOTE)
         || !isReadLocal(hdfs, filePath, options);
     while (retryPolicy.attempt()) {
+      FSDataInputStream inputStream = null;
       try {
-        FSDataInputStream inputStream = hdfs.open(filePath);
+        inputStream = hdfs.open(filePath);
         if (remote) {
           LOG.debug("Using pread API to HDFS");
           // pread API instead of seek is more efficient for FSDataInputStream.
@@ -663,15 +664,21 @@ public class HdfsUnderFileSystem extends ConsistentUnderFileSystem
           // and hence ends up reading extra data from the datanode.
           return new HdfsPositionedUnderFileInputStream(inputStream, options.getOffset());
         }
-        try {
-          inputStream.seek(options.getOffset());
-        } catch (IOException e) {
-          inputStream.close();
-          throw e;
-        }
+        inputStream.seek(options.getOffset());
         LOG.debug("Using original API to HDFS");
         return new HdfsUnderFileInputStream(inputStream);
       } catch (IOException e) {
+        // This block handles retries. It's crucial to close the stream if it was opened.
+        if (inputStream != null) {
+          try {
+            inputStream.close();
+          } catch (IOException closeException) {
+            LOG.warn("Failed to close HDFS stream while handling open failure. "
+                + "The original error will be propagated.", closeException);
+            e.addSuppressed(closeException);
+          }
+        }
+        // Original retry and lease recovery logic follows
         LOG.debug("{} try to open {} : {}", retryPolicy.getAttemptCount(), path, e.toString());
         te = e;
         if (options.getRecoverFailedOpen() && dfs != null && e.getMessage().toLowerCase()
@@ -697,6 +704,20 @@ public class HdfsUnderFileSystem extends ConsistentUnderFileSystem
             LOG.warn("HDFS recoverLease failed for: {} error: {}", path, e1.getMessage());
           }
         }
+      } catch (Throwable t) {
+        // This catches non-IOExceptions (like RuntimeException) which should not be retried.
+        // We must close the stream and fail fast.
+        if (inputStream != null) {
+          try {
+            inputStream.close();
+          } catch (IOException e) {
+            LOG.warn("Failed to close HDFS stream after a fatal error during open.", e);
+            t.addSuppressed(e);
+          }
+        }
+        // Propagate the original fatal error, wrapped in an IOException to match the method signature
+        throw new IOException("Failed to open HDFS file " + path
+            + " due to a fatal, non-retriable error.", t);
       }
     }
     if (te != null) {

@@ -2215,6 +2215,76 @@ public final class MetricKey implements Comparable<MetricKey> {
           .setMetricType(MetricType.GAUGE)
           .setIsClusterAggregated(false)
           .build();
+  public static final MetricKey WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_ACTIVE_COUNT =
+      new Builder("Worker.UfsHdfsCacheManagerThreadActiveCount")
+          .setDescription("The approximate number of hdfs block cache "
+              + "threads that are actively executing tasks in the hdfs cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_CURRENT_COUNT =
+      new Builder("Worker.UfsHdfsCacheManagerThreadCurrentCount")
+          .setDescription("The current number of hdfs cache threads in the hdfs cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_QUEUE_WAITING_TASK_COUNT =
+      new Builder("Worker.UfsHdfsCacheManagerThreadQueueWaitingTaskCount")
+          .setDescription("The current number of tasks waiting in the work queue "
+              + "in the hdfs cache manager thread pool, bounded by "
+              + "alluxio.worker.ufs.hdfs.async.cache.manager.queue.max")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_MAX_COUNT =
+      new Builder("Worker.UfsHdfsCacheManagerThreadMaxCount")
+          .setDescription("The maximum allowed number of hdfs block cache "
+              + "thread in the hdfs cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_CACHE_MANAGER_COMPLETED_TASK_COUNT =
+      new Builder("Worker.UfsHdfsCacheManagerCompleteTaskCount")
+          .setDescription("The approximate total number of hdfs block cache tasks "
+              + "that have completed execution")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_CACHE_MANAGER_THREAD_ACTIVE_COUNT =
+      new Builder("Worker.UfsOssCacheManagerThreadActiveCount")
+          .setDescription("The approximate number of oss block cache "
+              + "threads that are actively executing tasks in the oss cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_CACHE_MANAGER_THREAD_CURRENT_COUNT =
+      new Builder("Worker.UfsOssCacheManagerThreadCurrentCount")
+          .setDescription("The current number of oss cache threads in the oss cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_CACHE_MANAGER_THREAD_QUEUE_WAITING_TASK_COUNT =
+      new Builder("Worker.UfsOssCacheManagerThreadQueueWaitingTaskCount")
+          .setDescription("The current number of tasks waiting in the work queue "
+              + "in the oss cache manager thread pool, bounded by "
+              + "alluxio.worker.ufs.oss.async.cache.manager.queue.max")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_CACHE_MANAGER_THREAD_MAX_COUNT =
+      new Builder("Worker.UfsOssCacheManagerThreadMaxCount")
+          .setDescription("The maximum allowed number of oss block cache "
+              + "thread in the oss cache manager thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_CACHE_MANAGER_COMPLETED_TASK_COUNT =
+      new Builder("Worker.UfsOssCacheManagerCompleteTaskCount")
+          .setDescription("The approximate total number of oss block cache tasks "
+              + "that have completed execution")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
   public static final MetricKey WORKER_BLOCK_READER_THREAD_ACTIVE_COUNT =
       new Builder("Worker.BlockReaderThreadActiveCount")
           .setDescription("The approximate number of block read "
@@ -2239,6 +2309,76 @@ public final class MetricKey implements Comparable<MetricKey> {
       new Builder("Worker.BlockReaderCompleteTaskCount")
           .setDescription("The approximate total number of block read tasks "
               + "that have completed execution")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_BLOCK_READER_THREAD_ACTIVE_COUNT =
+      new Builder("Worker.UfsHdfsBlockReaderThreadActiveCount")
+          .setDescription("The approximate number of hdfs block read "
+              + "threads that are actively executing tasks in hdfs reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_BLOCK_READER_THREAD_CURRENT_COUNT =
+      new Builder("Worker.UfsHdfsBlockReaderThreadCurrentCount")
+          .setDescription("The current number of hdfs read threads in the hdfs reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_BLOCK_READER_THREAD_MAX_COUNT =
+      new Builder("Worker.UfsHdfsBlockReaderThreadMaxCount")
+          .setDescription("The maximum allowed number of hdfs block read "
+              + "thread in the hdfs reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_BLOCK_READER_COMPLETED_TASK_COUNT =
+      new Builder("Worker.UfsHdfsBlockReaderCompleteTaskCount")
+          .setDescription("The approximate total number of hdfs block read tasks "
+              + "that have completed execution")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_HDFS_BLOCK_READER_THREAD_QUEUE_WAITING_TASK_COUNT =
+      new Builder("Worker.UfsHdfsBlockReaderThreadQueueWaitingTaskCount")
+          .setDescription("The current number of tasks waiting in the work queue "
+              + "in the hdfs block reader thread pool, bounded by "
+              + "alluxio.worker.ufs.hdfs.reader.queue.size")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_BLOCK_READER_THREAD_ACTIVE_COUNT =
+      new Builder("Worker.UfsOssBlockReaderThreadActiveCount")
+          .setDescription("The approximate number of oss block read "
+              + "threads that are actively executing tasks in oss reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_BLOCK_READER_THREAD_CURRENT_COUNT =
+      new Builder("Worker.UfsOssBlockReaderThreadCurrentCount")
+          .setDescription("The current number of oss read threads in the oss reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_BLOCK_READER_THREAD_MAX_COUNT =
+      new Builder("Worker.UfsOssBlockReaderThreadMaxCount")
+          .setDescription("The maximum allowed number of oss block read "
+              + "thread in the oss reader thread pool")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_BLOCK_READER_COMPLETED_TASK_COUNT =
+      new Builder("Worker.UfsOssBlockReaderCompleteTaskCount")
+          .setDescription("The approximate total number of oss block read tasks "
+              + "that have completed execution")
+          .setMetricType(MetricType.GAUGE)
+          .setIsClusterAggregated(false)
+          .build();
+  public static final MetricKey WORKER_UFS_OSS_BLOCK_READER_THREAD_QUEUE_WAITING_TASK_COUNT =
+      new Builder("Worker.UfsOssBlockReaderThreadQueueWaitingTaskCount")
+          .setDescription("The current number of tasks waiting in the work queue "
+              + "in the oss block reader thread pool, bounded by "
+              + "alluxio.worker.ufs.oss.reader.queue.size")
           .setMetricType(MetricType.GAUGE)
           .setIsClusterAggregated(false)
           .build();

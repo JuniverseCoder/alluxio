@@ -4581,7 +4581,20 @@ public final class PropertyKey implements Comparable<PropertyKey> {
           .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
           .setScope(Scope.WORKER)
           .build();
-  public static final PropertyKey WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX =
+    public static final PropertyKey WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX =
+            intBuilder(Name.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX)
+                    .setDefaultValue(8)
+                    .setDescription("The maximum number of threads for the hdfs async cache manager.")
+                                    .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+                                    .build();
+
+    public static final PropertyKey WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX =
+            intBuilder(Name.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX)
+                    .setDefaultValue(8)
+                    .setDescription("The maximum number of threads for the oss async cache manager.")
+                                    .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+                                    .build();
+    public static final PropertyKey WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX =
       intBuilder(Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX)
           .setDefaultValue(512)
           .setDescription("The maximum number of outstanding async caching requests to cache "
@@ -4600,11 +4613,65 @@ public final class PropertyKey implements Comparable<PropertyKey> {
           .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
           .setScope(Scope.WORKER)
           .build();
-  public static final PropertyKey WORKER_NETWORK_BLOCK_READER_THREADS_MAX =
+    public static final PropertyKey WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_QUEUE_MAX =
+            intBuilder(Name.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_QUEUE_MAX)
+                    .setDefaultValue(1024)
+                    .setDescription("The maximum number of tasks in queue for the hdfs async cache manager.")
+            .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .build();
+
+    public static final PropertyKey WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_QUEUE_MAX =
+            intBuilder(Name.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_QUEUE_MAX)
+                    .setDefaultValue(1024)
+                    .setDescription("The maximum number of tasks in queue for the oss async cache manager.")
+            .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .build();
+
+    public static final PropertyKey WORKER_NETWORK_BLOCK_READER_THREADS_MAX =
       intBuilder(Name.WORKER_NETWORK_BLOCK_READER_THREADS_MAX)
           .setDefaultValue(2048)
           .setDescription("The maximum number of threads used to read blocks in the data server.")
           .setConsistencyCheckLevel(ConsistencyCheckLevel.WARN)
+          .setScope(Scope.WORKER)
+          .build();
+
+  public static final PropertyKey WORKER_NETWORK_BLOCK_READER_QUEUE_SIZE =
+          intBuilder(Name.WORKER_NETWORK_BLOCK_READER_QUEUE_SIZE)
+          .setDefaultValue(10240)
+          .setDescription("The queue size for the blockreader.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .setScope(Scope.WORKER)
+          .build();
+
+  public static final PropertyKey WORKER_UFS_HDFS_READER_THREADS_MAX =
+      intBuilder(Name.WORKER_UFS_HDFS_READER_THREADS_MAX)
+          .setDefaultValue(64)
+          .setDescription("The max number of threads for hdfs ufs reader.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .setScope(Scope.WORKER)
+          .build();
+
+  public static final PropertyKey WORKER_UFS_HDFS_READER_QUEUE_SIZE =
+      intBuilder(Name.WORKER_UFS_HDFS_READER_QUEUE_SIZE)
+          .setDefaultValue(1024)
+          .setDescription("The queue size for hdfs ufs reader.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .setScope(Scope.WORKER)
+          .build();
+
+  public static final PropertyKey WORKER_UFS_OSS_READER_THREADS_MAX =
+      intBuilder(Name.WORKER_UFS_OSS_READER_THREADS_MAX)
+          .setDefaultValue(64)
+          .setDescription("The max number of threads for oss ufs reader.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
+          .setScope(Scope.WORKER)
+          .build();
+
+  public static final PropertyKey WORKER_UFS_OSS_READER_QUEUE_SIZE =
+      intBuilder(Name.WORKER_UFS_OSS_READER_QUEUE_SIZE)
+          .setDefaultValue(1024)
+          .setDescription("The queue size for oss ufs reader.")
+          .setConsistencyCheckLevel(ConsistencyCheckLevel.IGNORE)
           .setScope(Scope.WORKER)
           .build();
   public static final PropertyKey WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX =
@@ -8780,8 +8847,26 @@ public final class PropertyKey implements Comparable<PropertyKey> {
         "alluxio.worker.network.async.cache.manager.threads.max";
     public static final String WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX =
         "alluxio.worker.network.async.cache.manager.queue.max";
+    public static final String WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX =
+        "alluxio.worker.ufs.hdfs.async.cache.manager.threads.max";
+    public static final String WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX =
+        "alluxio.worker.ufs.oss.async.cache.manager.threads.max";
+    public static final String WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_QUEUE_MAX =
+        "alluxio.worker.ufs.hdfs.async.cache.manager.queue.max";
+    public static final String WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_QUEUE_MAX =
+        "alluxio.worker.ufs.oss.async.cache.manager.queue.max";
     public static final String WORKER_NETWORK_BLOCK_READER_THREADS_MAX =
         "alluxio.worker.network.block.reader.threads.max";
+    public static final String WORKER_NETWORK_BLOCK_READER_QUEUE_SIZE =
+        "alluxio.worker.network.block.reader.queue.size";
+    public static final String WORKER_UFS_HDFS_READER_THREADS_MAX =
+        "alluxio.worker.ufs.hdfs.reader.threads.max";
+    public static final String WORKER_UFS_HDFS_READER_QUEUE_SIZE =
+        "alluxio.worker.ufs.hdfs.reader.queue.size";
+    public static final String WORKER_UFS_OSS_READER_THREADS_MAX =
+        "alluxio.worker.ufs.oss.reader.threads.max";
+    public static final String WORKER_UFS_OSS_READER_QUEUE_SIZE =
+        "alluxio.worker.ufs.oss.reader.queue.size";
     public static final String WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX =
         "alluxio.worker.network.block.writer.threads.max";
     public static final String WORKER_NETWORK_WRITER_BUFFER_SIZE_MESSAGES =
@@ -9302,7 +9387,7 @@ public final class PropertyKey implements Comparable<PropertyKey> {
         "alluxio.user.worker.list.refresh.interval";
     public static final String USER_WORKER_LIST_REFRESH_TIMEOUT =
         "alluxio.user.worker.list.refresh.timeout";
-  
+
     //
     // FUSE integration related properties
     //

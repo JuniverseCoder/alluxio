@@ -48,6 +48,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import alluxio.worker.grpc.GrpcExecutors;
 import javax.annotation.concurrent.ThreadSafe;
 
 /**
@@ -89,7 +90,7 @@ public class CacheRequestManager {
    * @param request the cache request fields will be available
    */
   public void submitRequest(CacheRequest request)
-      throws AlluxioException, IOException {
+          throws AlluxioException, IOException {
     CACHE_REQUESTS.inc();
     long blockId = request.getBlockId();
     boolean async = request.getAsync();
@@ -100,14 +101,14 @@ public class CacheRequestManager {
       } else {
         try {
           CommonUtils.waitFor("block to be loaded",
-              () -> !mActiveCacheRequests.containsKey(blockId),
-              WaitForOptions.defaults().setTimeoutMs(30 * Constants.SECOND_MS));
+                  () -> !mActiveCacheRequests.containsKey(blockId),
+                  WaitForOptions.defaults().setTimeoutMs(30 * Constants.SECOND_MS));
         } catch (InterruptedException e) {
           throw new CancelledException("Fail to finish cache request synchronously. "
-              + "Interrupted while waiting for block to be loaded by another request.", e);
+                  + "Interrupted while waiting for block to be loaded by another request.", e);
         } catch (TimeoutException e) {
           throw new CancelledException("Fail to finish cache request synchronously due to timeout",
-              e);
+                  e);
         }
       }
       return;
@@ -120,25 +121,48 @@ public class CacheRequestManager {
     }
     Future<Void> future = null;
     try {
-      future = mCacheExecutor.submit(new CacheTask(request));
+      future = GrpcExecutors.getUfsCacheManagerExecutor(request.getOpenUfsBlockOptions().getUfsPath()).submit(new CacheTask(request));
     } catch (RejectedExecutionException e) {
       // RejectedExecutionException may be thrown in extreme cases when the
       // gRPC thread pool is drained due to highly concurrent caching workloads. In these cases,
       // return as async caching is at best effort.
+      String ufsPath = request.getOpenUfsBlockOptions().getUfsPath();
+      String scheme = "default";
+      try {
+        java.net.URI uri = new java.net.URI(ufsPath);
+        scheme = uri.getScheme();
+      } catch (java.net.URISyntaxException e1) {
+        LOG.warn("Invalid UFS path URI: {}", ufsPath, e1);
+      }
+
+      String threadsProperty = PropertyKey.Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_THREADS_MAX;
+      String queueProperty = PropertyKey.Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX;
+
+      if ("hdfs".equals(scheme)) {
+        threadsProperty = PropertyKey.Name.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX;
+        queueProperty = PropertyKey.Name.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_QUEUE_MAX;
+      } else if ("oss".equals(scheme)) {
+        threadsProperty = PropertyKey.Name.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX;
+        queueProperty = PropertyKey.Name.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_QUEUE_MAX;
+      }
+
+      final String finalThreadsProperty = threadsProperty;
+      final String finalQueueProperty = queueProperty;
+
       mNumRejected.incrementAndGet();
       CACHE_REJECTED_BLOCKS.inc();
       SAMPLING_LOG.warn(String.format(
-          "Failed to cache block locally as the thread pool is at capacity."
-              + " To increase, update the parameter '%s'. numRejected: {} error: {}",
-          PropertyKey.Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_THREADS_MAX), mNumRejected.get(),
-          e.toString());
+                      "Failed to cache block locally as the thread pool is at capacity."
+                              + " To increase, update the parameter '%s'. numRejected: {} error: {}",
+                      finalThreadsProperty), mNumRejected.get(),
+              e.toString());
       mActiveCacheRequests.remove(blockId);
       if (!async) {
         throw new CancelledException(String.format(
-            "Fail to finish cache request synchronously as the thread pool is at capacity."
-                + " To increase the capacity, set the parameter '%s' and '%s' higher. ",
-            PropertyKey.Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_THREADS_MAX,
-            PropertyKey.Name.WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX), e);
+                "Fail to finish cache request synchronously as the thread pool is at capacity."
+                        + " To increase the capacity, set the parameter '%s' and '%s' higher. ",
+                finalThreadsProperty,
+                finalQueueProperty), e);
       }
     }
     if (future != null && !async) {
@@ -154,8 +178,8 @@ public class CacheRequestManager {
         }
       } catch (InterruptedException e) {
         throw new CancelledException(
-            "Fail to finish cache request synchronously. Interrupted while waiting for response.",
-            e);
+                "Fail to finish cache request synchronously. Interrupted while waiting for response.",
+                e);
       }
     }
   }

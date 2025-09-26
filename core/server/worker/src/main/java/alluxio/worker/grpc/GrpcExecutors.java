@@ -47,7 +47,7 @@ public final class GrpcExecutors {
   private static final int THREADS_MIN = 4;
 
   private static final ThreadPoolExecutor CACHE_MANAGER_THREAD_POOL_EXECUTOR =
-      new ThreadPoolExecutor(THREADS_MIN,
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_NETWORK_ASYNC_CACHE_MANAGER_THREADS_MAX),
           Configuration.getInt(PropertyKey.WORKER_NETWORK_ASYNC_CACHE_MANAGER_THREADS_MAX),
           THREAD_STOP_MS, TimeUnit.MILLISECONDS, new UniqueBlockingQueue<>(
           Configuration.getInt(PropertyKey.WORKER_NETWORK_ASYNC_CACHE_MANAGER_QUEUE_MAX)),
@@ -56,13 +56,33 @@ public final class GrpcExecutors {
   public static final ExecutorService CACHE_MANAGER_EXECUTOR =
       new ImpersonateThreadPoolExecutor(CACHE_MANAGER_THREAD_POOL_EXECUTOR, false);
 
+  private static final ThreadPoolExecutor HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR =
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_THREADS_MAX),
+          THREAD_STOP_MS, TimeUnit.MILLISECONDS, new UniqueBlockingQueue<>(
+          Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_ASYNC_CACHE_MANAGER_QUEUE_MAX)),
+          ThreadFactoryUtils.build("HdfsCacheManagerExecutor-%d", true));
+  public static final ExecutorService HDFS_CACHE_MANAGER_EXECUTOR =
+      new ImpersonateThreadPoolExecutor(HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR, false);
+
+  private static final ThreadPoolExecutor OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR =
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_THREADS_MAX),
+          THREAD_STOP_MS, TimeUnit.MILLISECONDS, new UniqueBlockingQueue<>(
+          Configuration.getInt(PropertyKey.WORKER_UFS_OSS_ASYNC_CACHE_MANAGER_QUEUE_MAX)),
+          ThreadFactoryUtils.build("OssCacheManagerExecutor-%d", true));
+  public static final ExecutorService OSS_CACHE_MANAGER_EXECUTOR =
+      new ImpersonateThreadPoolExecutor(OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR, false);
+
   // Used by BlockWorkerClientServiceHandler.readBlock() by DataReader threads,
   // where each DataReader reads a block content for reply.
-  // The thread pool queue is always empty.
+  // The executor will create threads up to the max pool size. Once all threads are busy,
+  // new tasks will be queued.
   private static final ThreadPoolExecutor BLOCK_READER_THREAD_POOL_EXECUTOR =
-      new ThreadPoolExecutor(THREADS_MIN, Configuration.getInt(
-          PropertyKey.WORKER_NETWORK_BLOCK_READER_THREADS_MAX), THREAD_STOP_MS,
-          TimeUnit.MILLISECONDS, new SynchronousQueue<>(),
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_READER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_READER_THREADS_MAX), THREAD_STOP_MS,
+          TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(
+              Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_READER_QUEUE_SIZE)),
           ThreadFactoryUtils.build("BlockDataReaderExecutor-%d", true));
   public static final ExecutorService BLOCK_READER_EXECUTOR =
       new ImpersonateThreadPoolExecutor(BLOCK_READER_THREAD_POOL_EXECUTOR, true);
@@ -78,14 +98,35 @@ public final class GrpcExecutors {
   public static final ExecutorService BLOCK_READER_SERIALIZED_RUNNER_EXECUTOR =
       new ImpersonateThreadPoolExecutor(BLOCK_SERIALIZED_THREAD_POOL_EXECUTOR, true);
 
-  // Used for writing blocks. The queue is always empty.
+  // Used for writing blocks.
+  // The executor will create threads up to the max pool size. Once all threads are busy,
+  // new tasks will be queued.
   private static final ThreadPoolExecutor BLOCK_WRITE_THREAD_POOL_EXECUTOR =
-      new ThreadPoolExecutor(THREADS_MIN, Configuration.getInt(
-          PropertyKey.WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX), THREAD_STOP_MS,
-          TimeUnit.MILLISECONDS, new SynchronousQueue<>(),
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX), THREAD_STOP_MS,
+          TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(
+              Configuration.getInt(PropertyKey.WORKER_NETWORK_BLOCK_WRITER_THREADS_MAX) * 10),
           ThreadFactoryUtils.build("BlockDataWriterExecutor-%d", true));
   public static final ExecutorService BLOCK_WRITER_EXECUTOR =
           new ImpersonateThreadPoolExecutor(BLOCK_WRITE_THREAD_POOL_EXECUTOR, true);
+
+  private static final ThreadPoolExecutor HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR =
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_READER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_READER_THREADS_MAX), THREAD_STOP_MS,
+          TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(
+          Configuration.getInt(PropertyKey.WORKER_UFS_HDFS_READER_QUEUE_SIZE)),
+          ThreadFactoryUtils.build("HdfsBlockDataReaderExecutor-%d", true));
+  public static final ExecutorService HDFS_BLOCK_READER_EXECUTOR =
+      new ImpersonateThreadPoolExecutor(HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR, true);
+
+  private static final ThreadPoolExecutor OSS_BLOCK_READER_THREAD_POOL_EXECUTOR =
+      new ThreadPoolExecutor(Configuration.getInt(PropertyKey.WORKER_UFS_OSS_READER_THREADS_MAX),
+          Configuration.getInt(PropertyKey.WORKER_UFS_OSS_READER_THREADS_MAX), THREAD_STOP_MS,
+          TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(
+          Configuration.getInt(PropertyKey.WORKER_UFS_OSS_READER_QUEUE_SIZE)),
+          ThreadFactoryUtils.build("OssBlockDataReaderExecutor-%d", true));
+  public static final ExecutorService OSS_BLOCK_READER_EXECUTOR =
+      new ImpersonateThreadPoolExecutor(OSS_BLOCK_READER_THREAD_POOL_EXECUTOR, true);
 
   static {
     MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
@@ -106,6 +147,38 @@ public final class GrpcExecutors {
         MetricKey.WORKER_CACHE_MANAGER_COMPLETED_TASK_COUNT.getName()),
         CACHE_MANAGER_THREAD_POOL_EXECUTOR::getCompletedTaskCount, 5, TimeUnit.SECONDS);
 
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_ACTIVE_COUNT.getName()),
+        HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getActiveCount, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_CURRENT_COUNT.getName()),
+        HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getPoolSize, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_QUEUE_WAITING_TASK_COUNT.getName()),
+        HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR.getQueue()::size, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_CACHE_MANAGER_THREAD_MAX_COUNT.getName()),
+        HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getMaximumPoolSize, 30, TimeUnit.MINUTES);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_CACHE_MANAGER_COMPLETED_TASK_COUNT.getName()),
+        HDFS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getCompletedTaskCount, 5, TimeUnit.SECONDS);
+
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_CACHE_MANAGER_THREAD_ACTIVE_COUNT.getName()),
+        OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getActiveCount, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_CACHE_MANAGER_THREAD_CURRENT_COUNT.getName()),
+        OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getPoolSize, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_CACHE_MANAGER_THREAD_QUEUE_WAITING_TASK_COUNT.getName()),
+        OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR.getQueue()::size, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_CACHE_MANAGER_THREAD_MAX_COUNT.getName()),
+        OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getMaximumPoolSize, 30, TimeUnit.MINUTES);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_CACHE_MANAGER_COMPLETED_TASK_COUNT.getName()),
+        OSS_CACHE_MANAGER_THREAD_POOL_EXECUTOR::getCompletedTaskCount, 5, TimeUnit.SECONDS);
+
     MetricsSystem.registerGaugeIfAbsent(MetricsSystem.getMetricName(
         MetricKey.WORKER_BLOCK_READER_THREAD_ACTIVE_COUNT.getName()),
         BLOCK_READER_THREAD_POOL_EXECUTOR::getActiveCount);
@@ -118,6 +191,38 @@ public final class GrpcExecutors {
     MetricsSystem.registerGaugeIfAbsent(MetricsSystem.getMetricName(
         MetricKey.WORKER_BLOCK_READER_COMPLETED_TASK_COUNT.getName()),
         BLOCK_READER_THREAD_POOL_EXECUTOR::getCompletedTaskCount);
+
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_BLOCK_READER_THREAD_ACTIVE_COUNT.getName()),
+        HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR::getActiveCount, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_BLOCK_READER_THREAD_CURRENT_COUNT.getName()),
+        HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR::getPoolSize, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_BLOCK_READER_THREAD_QUEUE_WAITING_TASK_COUNT.getName()),
+        HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR.getQueue()::size, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_BLOCK_READER_THREAD_MAX_COUNT.getName()),
+        HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR::getMaximumPoolSize, 30, TimeUnit.MINUTES);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_HDFS_BLOCK_READER_COMPLETED_TASK_COUNT.getName()),
+        HDFS_BLOCK_READER_THREAD_POOL_EXECUTOR::getCompletedTaskCount, 5, TimeUnit.SECONDS);
+
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_BLOCK_READER_THREAD_ACTIVE_COUNT.getName()),
+        OSS_BLOCK_READER_THREAD_POOL_EXECUTOR::getActiveCount, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_BLOCK_READER_THREAD_CURRENT_COUNT.getName()),
+        OSS_BLOCK_READER_THREAD_POOL_EXECUTOR::getPoolSize, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_BLOCK_READER_THREAD_QUEUE_WAITING_TASK_COUNT.getName()),
+        OSS_BLOCK_READER_THREAD_POOL_EXECUTOR.getQueue()::size, 5, TimeUnit.SECONDS);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_BLOCK_READER_THREAD_MAX_COUNT.getName()),
+        OSS_BLOCK_READER_THREAD_POOL_EXECUTOR::getMaximumPoolSize, 30, TimeUnit.MINUTES);
+    MetricsSystem.registerCachedGaugeIfAbsent(MetricsSystem.getMetricName(
+        MetricKey.WORKER_UFS_OSS_BLOCK_READER_COMPLETED_TASK_COUNT.getName()),
+        OSS_BLOCK_READER_THREAD_POOL_EXECUTOR::getCompletedTaskCount, 5, TimeUnit.SECONDS);
 
     MetricsSystem.registerGaugeIfAbsent(MetricsSystem.getMetricName(
         MetricKey.WORKER_BLOCK_SERIALIZED_THREAD_ACTIVE_COUNT.getName()),
@@ -150,6 +255,58 @@ public final class GrpcExecutors {
    * Private constructor.
    */
   private GrpcExecutors() {}
+
+  /**
+   * @param ufsPath
+   * @return the ufs reader executor service
+   */
+  public static ExecutorService getUfsExecutor(String ufsPath) {
+    if (ufsPath == null) {
+      return BLOCK_READER_EXECUTOR;
+    }
+    try {
+      java.net.URI uri = new java.net.URI(ufsPath);
+      String scheme = uri.getScheme();
+      if (scheme != null) {
+        if (scheme.equals("hdfs")) {
+          return HDFS_BLOCK_READER_EXECUTOR;
+        }
+        if (scheme.equals("oss")) {
+          return OSS_BLOCK_READER_EXECUTOR;
+        }
+      }
+    } catch (java.net.URISyntaxException e) {
+      LOG.warn("Invalid UFS path URI: {}", ufsPath, e);
+    }
+    // Fallback to the default executor
+    return BLOCK_READER_EXECUTOR;
+  }
+
+  /**
+   * @param ufsPath
+   * @return the ufs cache manager executor service
+   */
+  public static ExecutorService getUfsCacheManagerExecutor(String ufsPath) {
+    if (ufsPath == null) {
+      return CACHE_MANAGER_EXECUTOR;
+    }
+    try {
+      java.net.URI uri = new java.net.URI(ufsPath);
+      String scheme = uri.getScheme();
+      if (scheme != null) {
+        if (scheme.equals("hdfs")) {
+          return HDFS_CACHE_MANAGER_EXECUTOR;
+        }
+        if (scheme.equals("oss")) {
+          return OSS_CACHE_MANAGER_EXECUTOR;
+        }
+      }
+    } catch (java.net.URISyntaxException e) {
+      LOG.warn("Invalid UFS path URI: {}", ufsPath, e);
+    }
+    // Fallback to the default executor
+    return CACHE_MANAGER_EXECUTOR;
+  }
 
   /**
    * This executor passes impersonation information to the real worker thread.
