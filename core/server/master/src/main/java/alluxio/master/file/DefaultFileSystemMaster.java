@@ -2949,6 +2949,16 @@ public class DefaultFileSystemMaster extends CoreMaster
           LockedInodePath::getParentInodeOrNull
       );
 
+      AlluxioURI dstParentPath = dstPath.getParent();
+      if (dstParentPath != null) {
+        syncMetadata(rpcContext,
+            dstParentPath,
+            context.getOptions().getCommonOptions(),
+            DescendantType.ONE,
+            auditContext,
+            LockedInodePath::getParentInodeOrNull
+        );
+      }
       syncMetadata(rpcContext,
           dstPath,
           context.getOptions().getCommonOptions(),
