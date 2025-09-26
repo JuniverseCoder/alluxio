@@ -55,7 +55,7 @@ public abstract class MultiRangeObjectInputStream extends InputStream {
 
   @Override
   public int read() throws IOException {
-    openStream();
+    openStream(mMultiRangeChunkSize);
     int value = mStream.read();
     if (value != -1) { // valid data read
       mPos++;
@@ -74,7 +74,7 @@ public abstract class MultiRangeObjectInputStream extends InputStream {
     if (length == 0) {
       return 0;
     }
-    openStream();
+    openStream(length);
     int read = mStream.read(b, offset, length);
     if (read != -1) {
       mPos += read;
@@ -90,7 +90,7 @@ public abstract class MultiRangeObjectInputStream extends InputStream {
     }
     closeStream();
     mPos += n;
-    openStream();
+    openStream(mMultiRangeChunkSize);
     return n;
   }
 
@@ -128,8 +128,10 @@ public abstract class MultiRangeObjectInputStream extends InputStream {
 
   /**
    * Opens a new stream at mPos if the wrapped stream mStream is null.
+   *
+   * @param lengthHint the desired read length
    */
-  private void openStream() throws IOException {
+  private void openStream(long lengthHint) throws IOException {
     if (mClosed) {
       throw new IOException("Stream closed");
     }
@@ -141,7 +143,15 @@ public abstract class MultiRangeObjectInputStream extends InputStream {
     if (mStream != null) { // stream is already open
       return;
     }
-    final long endPos = mPos + mMultiRangeChunkSize - (mPos % mMultiRangeChunkSize);
+    final long endPos;
+    // If the desired read length is smaller than the chunk size,
+    // this is likely a random read, so we read the specific length.
+    // Otherwise, we read a full aligned chunk for sequential read performance.
+    if (lengthHint < mMultiRangeChunkSize) {
+      endPos = mPos + lengthHint;
+    } else {
+      endPos = mPos + mMultiRangeChunkSize - (mPos % mMultiRangeChunkSize);
+    }
     mEndPos = endPos;
     mStream = createStream(mPos, endPos);
   }
