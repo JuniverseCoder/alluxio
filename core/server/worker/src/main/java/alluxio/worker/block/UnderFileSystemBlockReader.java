@@ -266,19 +266,40 @@ public final class UnderFileSystemBlockReader extends BlockReader {
 
     super.close();
     try {
-      // This aborts the block if the block is not fully read.
-      updateBlockWriter(mBlockMeta.getBlockSize());
+      // A primary exception is tracked, and other exceptions are suppressed.
+      // This ensures that all close methods are attempted.
+      IOException primaryException = null;
+
+      try {
+        // This aborts the block if the block is not fully read.
+        updateBlockWriter(mBlockMeta.getBlockSize());
+      } catch (IOException e) {
+        primaryException = e;
+      }
 
       if (mUnderFileSystemInputStream != null) {
+        // According to the interface, this does not throw checked exceptions.
         mUfsInstreamCache.release(mUnderFileSystemInputStream);
         mUnderFileSystemInputStream = null;
       }
 
-      if (mBlockWriter != null) {
-        mBlockWriter.close();
+      try {
+        if (mBlockWriter != null) {
+          mBlockWriter.close();
+        }
+      } catch (IOException e) {
+        if (primaryException == null) {
+          primaryException = e;
+        } else {
+          primaryException.addSuppressed(e);
+        }
       }
 
-      mUfsResource.close();
+        mUfsResource.close();
+
+        if (primaryException != null) {
+        throw primaryException;
+      }
     } finally {
       mClosed = true;
       BLOCKS_READ_UFS.inc();
